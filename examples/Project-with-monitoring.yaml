@@ -1,7 +1,7 @@
 # Worked example instance for mrv-pod.yaml. Illustrative values only, but internally consistent.
 # Scenario: a fuel-savings project under VM0050, one 2026 reporting period. Project fuel use is
 # measured for two households; baseline fuel, the emission factor, and the non-renewable fraction
-# are static inputs. Results chain: mean project fuel -> project emissions, plus baseline emissions,
+# are static inputs. Calculated values chain: mean project fuel -> project emissions, plus baseline emissions,
 # then net reductions. Arithmetic checks:
 #   mean project fuel = (1200 + 1300) / 2 = 1250 kg
 #   baseline emissions  = 2000 kg * 0.001747 tCO2e/kg * 0.30 = 1.0482 tCO2e
@@ -106,8 +106,8 @@ monitoring:
           reference: "survey:2026/hh2"
           description: "Household 2 annual fuel-use survey"
 
-  results:
-    - id: "result-project-fuel-mean"
+  calculated_values:
+    - id: "calc-project-fuel-mean"
       label: "Mean project fuel use per household"
       parameter: "project_fuel_consumption"
       period: "period-2026"
@@ -117,7 +117,7 @@ monitoring:
       output: { value: 1250, unit: "kg" }
       equation_reference: "Sample mean"
       narrative_or_explanation: "Mean of the two household project fuel-use measurements."
-    - id: "result-baseline-emissions"
+    - id: "calc-baseline-emissions"
       label: "Baseline emissions"
       parameter: "baseline_emissions"
       period: "period-2026"
@@ -127,23 +127,23 @@ monitoring:
         - { kind: "static", ref: "static-fnrb", variable: "fnrb" }
       output: { value: 1.0482, unit: "tCO2e" }
       equation_reference: "Baseline emissions equation"
-    - id: "result-project-emissions"
+    - id: "calc-project-emissions"
       label: "Project emissions"
       parameter: "project_emissions"
       period: "period-2026"
       inputs:
-        - { kind: "result", ref: "result-project-fuel-mean", variable: "project_fuel" }
+        - { kind: "calculated_value", ref: "calc-project-fuel-mean", variable: "project_fuel" }
         - { kind: "static", ref: "static-ef", variable: "emission_factor" }
         - { kind: "static", ref: "static-fnrb", variable: "fnrb" }
       output: { value: 0.6551, unit: "tCO2e" }
       equation_reference: "Project emissions equation"
-    - id: "result-net-reduction"
+    - id: "calc-net-reduction"
       label: "Net emission reductions"
       parameter: "net_emission_reductions"
       period: "period-2026"
       inputs:
-        - { kind: "result", ref: "result-baseline-emissions", variable: "baseline_emissions" }
-        - { kind: "result", ref: "result-project-emissions", variable: "project_emissions" }
+        - { kind: "calculated_value", ref: "calc-baseline-emissions", variable: "baseline_emissions" }
+        - { kind: "calculated_value", ref: "calc-project-emissions", variable: "project_emissions" }
       output: { value: 0.3931, unit: "tCO2e" }
       equation_reference: "Net reduction equation"
       narrative_or_explanation: "Baseline emissions minus project emissions for the period."
