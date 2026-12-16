@@ -1,4 +1,4 @@
-"""Regression checks for Chad's 0.2.7 import and its documented audit findings."""
+"""Regression checks for the 0.3.0 candidate and original 0.2.7 fixture."""
 import copy
 import json
 from pathlib import Path
@@ -22,26 +22,46 @@ class RevisionTests(unittest.TestCase):
         return jsonschema.validators.validator_for(schema)(
             schema, format_checker=jsonschema.FormatChecker())
 
-    def test_supplied_schema_differs_only_in_root_closure(self):
+    def test_versioned_shape_and_legacy_fixture(self):
+        self.assertEqual(self.generated['version'], '0.3.0')
         self.assertIs(self.supplied['additionalProperties'], True)
         self.assertIs(self.generated['additionalProperties'], False)
-        supplied = copy.deepcopy(self.supplied)
-        supplied['additionalProperties'] = False
-        self.assertEqual(supplied, self.generated)
+        self.assertIn('Result', self.supplied['$defs'])
+        self.assertNotIn('Result', self.generated['$defs'])
+        self.assertIn('CalculatedValue', self.generated['$defs'])
+        self.assertIn('CalculatedValueInput', self.generated['$defs'])
+        self.assertNotIn('assessment_area', self.generated['properties'])
+        monitoring = self.generated['$defs']['MonitoringScope']['properties']
+        self.assertIn('calculated_values', monitoring)
+        for removed in ('results', 'calculation_worksheet', 'hwp_worksheet',
+                        'chain_of_custody_and_application_evidence'):
+            self.assertNotIn(removed, monitoring)
 
     def test_schema_metaschema_and_example(self):
         for schema in (self.supplied, self.generated):
             jsonschema.validators.validator_for(schema).check_schema(schema)
-            self.validator(schema).validate(self.example)
+        self.validator(self.generated).validate(self.example)
+
+    def test_old_names_do_not_pass_new_validation(self):
+        example = copy.deepcopy(self.example)
+        monitoring = example['monitoring']
+        monitoring['results'] = monitoring.pop('calculated_values')
+        self.assertTrue(list(self.validator(self.generated).iter_errors(example)))
+        monitoring['calculated_values'] = monitoring.pop('results')
+        for calculated in monitoring['calculated_values']:
+            for item in calculated.get('inputs', []):
+                if item['kind'] == 'calculated_value':
+                    item['kind'] = 'result'
+        errors = list(self.validator(self.generated).iter_errors(example))
+        self.assertTrue(any(error.validator == 'enum' for error in errors))
 
     def test_root_unknown_property_is_rejected(self):
         example = copy.deepcopy(self.example)
         example['unknown_property'] = 'typo'
         self.assertTrue(list(self.validator(self.generated).iter_errors(example)))
-        self.validator(self.supplied).validate(example)
 
     def test_identifiers_are_required(self):
-        for name in ('Project', 'ReportingPeriod', 'MonitoringPlan', 'StaticValue', 'Measurement', 'Result'):
+        for name in ('Project', 'ReportingPeriod', 'MonitoringPlan', 'StaticValue', 'Measurement', 'CalculatedValue'):
             definition = self.generated if name == 'Project' else self.generated['$defs'][name]
             self.assertIn('id', definition['required'], name)
 
@@ -54,22 +74,22 @@ class RevisionTests(unittest.TestCase):
         m = p['monitoring']
         pools = {kind: {x['id']: x for x in m[key]} for kind, key in (
             ('plan', 'monitoring_plans'), ('static', 'static_values'),
-            ('measurement', 'measurements'), ('result', 'results'))}
+            ('measurement', 'measurements'), ('calculated_value', 'calculated_values'))}
         for kind, key in (('plan', 'monitoring_plans'), ('static', 'static_values'),
-                          ('measurement', 'measurements'), ('result', 'results')):
+                          ('measurement', 'measurements'), ('calculated_value', 'calculated_values')):
             self.assertEqual(len(pools[kind]), len(m[key]), kind)
         for measurement in m['measurements']:
             self.assertIn(measurement['plan'], pools['plan'])
-        for result in m['results']:
+        for result in m['calculated_values']:
             self.assertIn(result['period'], periods)
             for item in result.get('inputs', []):
                 self.assertIn(item['ref'], pools[item['kind']])
         def visit(key, ancestors):
             self.assertNotIn(key, ancestors, 'Cyclic result inputs')
-            for item in pools['result'][key].get('inputs', []):
-                if item['kind'] == 'result':
+            for item in pools['calculated_value'][key].get('inputs', []):
+                if item['kind'] == 'calculated_value':
                     visit(item['ref'], ancestors | {key})
-        for key in pools['result']:
+        for key in pools['calculated_value']:
             visit(key, set())
 
     def test_worked_example_arithmetic_to_declared_precision(self):
@@ -79,9 +99,9 @@ class RevisionTests(unittest.TestCase):
         mean = sum(values) / len(values)
         baseline = s['static-baseline-fuel'] * s['static-ef'] * s['static-fnrb']
         project = mean * s['static-ef'] * s['static-fnrb']
-        expected = {'result-project-fuel-mean': mean, 'result-baseline-emissions': baseline,
-                    'result-project-emissions': project, 'result-net-reduction': baseline - project}
-        for result in m['results']:
+        expected = {'calc-project-fuel-mean': mean, 'calc-baseline-emissions': baseline,
+                    'calc-project-emissions': project, 'calc-net-reduction': baseline - project}
+        for result in m['calculated_values']:
             self.assertLessEqual(abs(Decimal(str(result['output']['value'])) - expected[result['id']]),
                                  Decimal('0.00005'))
 
