@@ -23,6 +23,7 @@ $(JSON_SCHEMA): $(SCHEMA) pyproject.toml uv.lock Makefile build.py
 	$(RUN) gen-json-schema --closed --top-class Project $(SCHEMA) > $@
 
 validate: schema
+	cmp $(JSON_SCHEMA) artifacts/mrv-pod.schema.json
 	$(RUN) linkml validate $(SCHEMA)
 	$(RUN) python build.py validation-config $(SCHEMA) $(JSON_SCHEMA) $(EXAMPLES) > build/validation.yaml
 	# Pass filenames too: LinkML 1.11.1 exhausts config-only source iterators early.
