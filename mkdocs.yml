@@ -25,7 +25,7 @@ nav:
   - Monitoring plan: schema/classes/MonitoringPlan.md
   - Static value: schema/classes/StaticValue.md
   - Measurement: schema/classes/Measurement.md
-  - Computed result: schema/classes/Result.md
+  - Calculated value: schema/classes/CalculatedValue.md
   - Downloads:
       - LinkML YAML: schema/mrv-pod.yaml
       - JSON Schema: schema/mrv-pod.schema.json
