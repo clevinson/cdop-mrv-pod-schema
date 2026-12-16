@@ -1,33 +1,23 @@
-# CDOP MRV pod schema — 2026-09-24 revision (CarbonAi pass on Cory's 0.1.0 LinkML port).
-# Changes from 0.1.0:
-#   - Typed values: new QuantityValue (value + unit) replaces number-in-a-string and the open JSON blobs.
-#   - Three tiers under MonitoringScope, as keyed siblings: static_values, measurements, results.
-#   - MonitoringResult renamed to Measurement (the observed value). "Result" is now a computed output.
-#   - Result composes inputs (a static value, a measurement, or another result) into an output.
-#   - Plans, measurements, results, static values are keyed and referenced, not matched on free text.
-#   - Evidence is a typed object inlined on the input it belongs to (measurement or static value).
-#   - ReportingPeriod is a keyed class, so more than one period can be held and referenced.
-#   - monitoring_parameter is a methodology-scoped string, not a closed forest enum.
-#   - Units live on QuantityValue (UCUM where possible); unit_type/unit_symbol enums removed.
-#   - Removed: the input/output data and variables JSON blobs (the typed tiers replace them).
-# Also since 0.1.0: methodology is a structured {id, version, link}; vintage lives on ReportingPeriod;
-#   measurements are timestamped rather than tied to a period; and change_type, compliance_result, and the
-#   unit_type/unit_symbol picklists were dropped.
-# Forest-specific fields (calculation_worksheet, hwp_worksheet, chain_of_custody, assessment_area) are
-#   retained but flagged with methodology_scope for the pod to decide whether to keep. Location is out of
-#   scope here (covered by CDOP's Location schema).
-# Pairs with the updated workbook. This is a draft for discussion with the pod.
+# CDOP MRV pod schema, 0.3.0 (2026-12-10). Candidate for testing.
+# Changes from 0.2.7:
+#   - Result renamed to CalculatedValue, so the three tiers read: Measurement is observed,
+#     StaticValue is a constant, CalculatedValue is computed. Follows through to CalculatedValueInput
+#     (now CalculatedValueInput), results (now calculated_values), and the input kind
+#     "result" (now "calculated_value").
+#   - Removed the forest and material-flow fields: assessment_area, calculation_worksheet,
+#     hwp_worksheet, chain_of_custody_and_application_evidence.
+# LinkML is the source of truth; the JSON Schema and workbook match it.
 id: https://clevinson.github.io/cdop-mrv-pod-schema/schema/
 name: mrv_pod
 title: CDOP MRV Pod
 description: >-
   A shared reference for the CDOP MRV pod's monitoring, reporting and verification data.
   A project has reporting context, a verification schedule, and a monitoring scope. The
-  monitoring scope holds monitoring plans, static values, measurements, and results as
-  keyed collections that reference each other. Measurements are observed values, results
-  are computed from measurements and static values, and both carry typed quantities with
-  units. This is a draft for discussion and refinement with the pod.
-version: 0.2.7
+  monitoring scope holds monitoring plans, static values, measurements, and calculated values as
+  keyed collections that reference each other. Measurements are observed values, calculated
+  values are computed from measurements and static values, and both carry typed quantities
+  with units.
+version: 0.3.0
 prefixes:
   linkml: https://w3id.org/linkml/
   cdop-mrv: https://clevinson.github.io/cdop-mrv-pod-schema/schema/
@@ -53,18 +43,6 @@ classes:
           data_source: "Registry / Project Developer"
           public_private: "Public"
           mutability: "Immutable"
-      assessment_area:
-        description: "Eligibility context (Assessment Area / Supersection), if applicable."
-        range: string
-        annotations:
-          data_source: "Project Developer"
-          public_private: "Public"
-          mutability: "Immutable"
-          pre_issuance: "Yes"
-          methodology_scope: "forest-specific"
-        notes:
-          - "Assessment Area and Supersection are forest-protocol eligibility terms; this is not a general project location."
-          - "Flagged methodology-specific; proposed for removal pending pod decision."
       reporting:
         description: "Reporting context: periods, preparer, completion date."
         range: ReportingContext
@@ -75,7 +53,7 @@ classes:
           public_private: "Public / Private"
           mutability: "Mutable"
       reporting_periods:
-        description: "The reporting periods for the project. Results reference one by id."
+        description: "The reporting periods for the project. Calculated values reference one by id."
         range: ReportingPeriod
         multivalued: true
         inlined: true
@@ -94,7 +72,7 @@ classes:
           public_private: "Public"
           mutability: "Mutable"
       monitoring:
-        description: "Monitoring plans, static values, measurements and results for the project."
+        description: "Monitoring plans, static values, measurements and calculated values for the project."
         range: MonitoringScope
         required: true
         inlined: true
@@ -159,7 +137,7 @@ classes:
 
   # --- ReportingPeriod ---
   ReportingPeriod:
-    description: "A named reporting period. Referenced by results; a project can hold more than one."
+    description: "A named reporting period. Referenced by calculated values; a project can hold more than one."
     attributes:
       id:
         description: "Stable period identifier."
@@ -242,7 +220,7 @@ classes:
 
   # --- MonitoringScope ---
   MonitoringScope:
-    description: "Monitoring plans, static values, measurements and results for a project."
+    description: "Monitoring plans, static values, measurements and calculated values for a project."
     attributes:
       requirement_categories_monitored:
         description: "Standardized set of protocol requirement categories the project monitors."
@@ -262,48 +240,14 @@ classes:
           public_private: "Public"
           mutability: "Mutable"
           pre_issuance: "Yes"
-      calculation_worksheet:
-        description: "The Annual Monitoring Calculation Worksheet that accompanies the monitoring report."
-        range: uri
-        annotations:
-          data_source: "Project Developer"
-          public_private: "Private"
-          mutability: "Mutable"
-          methodology_scope: "forest / material-flow specific"
-        notes:
-          - "Required when seeking forest-registry credits."
-          - "Flagged methodology-specific; proposed for removal pending pod decision."
-      hwp_worksheet:
-        description: "The Harvested Wood Products worksheet required by a forest protocol."
-        range: uri
-        annotations:
-          data_source: "Project Developer"
-          public_private: "Private"
-          mutability: "Mutable"
-          methodology_scope: "forest-specific"
-        notes:
-          - "Flagged methodology-specific; proposed for removal pending pod decision."
-      chain_of_custody_and_application_evidence:
-        description: >-
-          Documents tracing the monitored material from feedstock sourcing through production and final application.
-        range: uri
-        multivalued: true
-        annotations:
-          data_source: "Project Developer"
-          public_private: "Private"
-          mutability: "Mutable"
-          methodology_scope: "material-flow specific"
-        notes:
-          - "Required where applicable."
-          - "Flagged methodology-specific; proposed for removal pending pod decision."
       monitoring_plans:
-        description: "Monitoring plans, one per monitored parameter. Keyed; referenced by measurements and results."
+        description: "Monitoring plans, one per monitored parameter. Keyed; referenced by measurements and calculated values."
         range: MonitoringPlan
         multivalued: true
         inlined: true
         inlined_as_list: true
       static_values:
-        description: "Fixed inputs that are not measured each period: methodology constants and defaults, and ex-ante parameters including baseline. Keyed; referenced by results."
+        description: "Fixed inputs that are not measured each period: methodology constants and defaults, and ex-ante parameters including baseline. Keyed; referenced by calculated values."
         range: StaticValue
         multivalued: true
         inlined: true
@@ -314,9 +258,9 @@ classes:
         multivalued: true
         inlined: true
         inlined_as_list: true
-      results:
-        description: "Computed outputs. Each is produced from inputs that are static values, measurements, or other results."
-        range: Result
+      calculated_values:
+        description: "Computed outputs. Each is produced from inputs that are static values, measurements, or other calculated values."
+        range: CalculatedValue
         multivalued: true
         inlined: true
         inlined_as_list: true
@@ -326,7 +270,7 @@ classes:
     description: "The monitoring plan for one protocol requirement or carbon metric. Stands on its own so it can be referenced across project phases without being restated."
     attributes:
       id:
-        description: "Stable plan identifier. Referenced by measurements and results."
+        description: "Stable plan identifier. Referenced by measurements and calculated values."
         identifier: true
         range: string
       monitoring_parameter:
@@ -420,7 +364,7 @@ classes:
           data_source: "Project Developer"
           public_private: "Public"
       calculation_method:
-        description: "Described method or procedure used to convert source data into the indicator or result. Computed results are modeled explicitly in Result."
+        description: "Described method or procedure used to convert source data into the indicator or a calculated value. Computed outputs are modeled explicitly in CalculatedValue."
         range: string
         annotations:
           data_source: "Project Developer"
@@ -433,7 +377,7 @@ classes:
       project parameters set at validation, including baseline. Carries source and validity.
     attributes:
       id:
-        description: "Stable identifier. Referenced by results as an input."
+        description: "Stable identifier. Referenced by calculated values as an input."
         identifier: true
         range: string
       label:
@@ -476,7 +420,7 @@ classes:
     description: "An observed value for a monitored parameter at a point in time. Was MonitoringResult in 0.1.0."
     attributes:
       id:
-        description: "Stable identifier. Referenced by results as an input."
+        description: "Stable identifier. Referenced by calculated values as an input."
         identifier: true
         range: string
       plan:
@@ -518,31 +462,31 @@ classes:
         inlined: true
         inlined_as_list: true
 
-  # --- Result ---
-  Result:
+  # --- CalculatedValue ---
+  CalculatedValue:
     description: >-
       A computed output. Produced from inputs, where an input is a static value, a measurement, or
-      another result. Chaining results expresses intermediate steps (e.g. baseline emissions, project
+      another calculated value. Chaining calculated values expresses intermediate steps (e.g. baseline emissions, project
       emissions, leakage) up to a final value.
     attributes:
       id:
-        description: "Stable identifier. May be referenced as an input by other results."
+        description: "Stable identifier. May be referenced as an input by other calculated values."
         identifier: true
         range: string
       label:
-        description: "What this result is, e.g. 'baseline emissions' or 'net emission reductions'."
+        description: "What this calculated value is, e.g. 'baseline emissions' or 'net emission reductions'."
         range: string
         required: true
       parameter:
-        description: "Optional methodology parameter key this result corresponds to."
+        description: "Optional methodology parameter key this calculated value corresponds to."
         range: string
       period:
-        description: "The reporting period this result is for. References a ReportingPeriod by id."
+        description: "The reporting period this calculated value is for. References a ReportingPeriod by id."
         range: ReportingPeriod
         inlined: false
       inputs:
         description: "The inputs consumed to produce the output."
-        range: ResultInput
+        range: CalculatedValueInput
         multivalued: true
         inlined: true
         inlined_as_list: true
@@ -554,22 +498,22 @@ classes:
           data_source: "Project Proponent"
           public_private: "Public"
       equation_reference:
-        description: "The methodology equation this result applies."
+        description: "The methodology equation this calculated value applies."
         range: string
       narrative_or_explanation:
-        description: "Narrative for this result."
+        description: "Narrative for this calculated value."
         range: string
 
-  # --- ResultInput ---
-  ResultInput:
-    description: "One input to a Result: a reference to a static value, a measurement, or another result."
+  # --- CalculatedValueInput ---
+  CalculatedValueInput:
+    description: "One input to a CalculatedValue: a reference to a static value, a measurement, or another calculated value."
     attributes:
       kind:
         description: "Which kind of thing this input references."
         range: InputKind
         required: true
       ref:
-        description: "The id of the referenced StaticValue, Measurement, or Result."
+        description: "The id of the referenced StaticValue, Measurement, or CalculatedValue."
         range: string
         required: true
       variable:
@@ -654,11 +598,11 @@ enums:
       "Sporadically": {}
       "Other": {}
   InputKind:
-    description: "The kind of thing a ResultInput references."
+    description: "The kind of thing a CalculatedValueInput references."
     permissible_values:
       "static": { description: "A StaticValue." }
       "measurement": { description: "A Measurement." }
-      "result": { description: "Another Result." }
+      "calculated_value": { description: "Another CalculatedValue." }
   StaticValueKind:
     description: "The kind of static value."
     permissible_values:
