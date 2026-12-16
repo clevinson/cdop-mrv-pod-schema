@@ -34,7 +34,8 @@ docs: schema
 	$(RUN) python build.py clean-docs
 	$(RUN) gen-doc --directory build/docs/schema --render-imports \
 	  --example-directory examples \
-	  --diagram-type mermaid_class_diagram --subfolder-type-separation $(SCHEMA)
+	  --diagram-type mermaid_class_diagram --subfolder-type-separation \
+	  --truncate-descriptions false $(SCHEMA)
 	$(RUN) python build.py customize-docs
 	mkdir -p build/docs/examples build/docs/schema
 	cp examples/*.yaml build/docs/examples/
