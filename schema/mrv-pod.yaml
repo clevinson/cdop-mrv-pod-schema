@@ -1,12 +1,5 @@
-# CDOP MRV pod schema, 0.3.0 (2026-12-10). Candidate for testing.
-# Changes from 0.2.7:
-#   - Result renamed to CalculatedValue, so the three tiers read: Measurement is observed,
-#     StaticValue is a constant, CalculatedValue is computed. Follows through to CalculatedValueInput
-#     (now CalculatedValueInput), results (now calculated_values), and the input kind
-#     "result" (now "calculated_value").
-#   - Removed the forest and material-flow fields: assessment_area, calculation_worksheet,
-#     hwp_worksheet, chain_of_custody_and_application_evidence.
-# LinkML is the source of truth; the JSON Schema and workbook match it.
+# CDOP MRV pod schema, 0.3.0. Candidate for testing.
+# The LinkML source defines the data structure.
 id: https://clevinson.github.io/cdop-mrv-pod-schema/schema/
 name: mrv_pod
 title: CDOP MRV Pod

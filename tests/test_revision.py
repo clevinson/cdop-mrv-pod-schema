@@ -1,4 +1,4 @@
-"""Regression checks for the 0.3.0 candidate and original 0.2.7 fixture."""
+"""Check the current schema contract and the illustrative worked example."""
 import copy
 import json
 from pathlib import Path
@@ -11,61 +11,71 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 
 
-class RevisionTests(unittest.TestCase):
+class SchemaContractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.generated = json.loads((ROOT / 'build/mrv-pod.schema.json').read_text())
-        cls.supplied = json.loads((ROOT / 'tests/fixtures/chad-2026-11-05/mrv-pod.schema.json').read_text())
-        cls.example = yaml.safe_load((ROOT / 'examples/Project-with-monitoring.yaml').read_text())
+        cls.schema = json.loads((ROOT / 'build/mrv-pod.schema.json').read_text())
+        validator_class = jsonschema.validators.validator_for(cls.schema)
+        validator_class.check_schema(cls.schema)
+        cls.validator = validator_class(
+            cls.schema, format_checker=jsonschema.FormatChecker())
 
-    def validator(self, schema):
-        return jsonschema.validators.validator_for(schema)(
-            schema, format_checker=jsonschema.FormatChecker())
+    @staticmethod
+    def read_example(name):
+        return yaml.safe_load((ROOT / 'examples' / name).read_text())
 
-    def test_versioned_shape_and_legacy_fixture(self):
-        self.assertEqual(self.generated['version'], '0.3.0')
-        self.assertIs(self.supplied['additionalProperties'], True)
-        self.assertIs(self.generated['additionalProperties'], False)
-        self.assertIn('Result', self.supplied['$defs'])
-        self.assertNotIn('Result', self.generated['$defs'])
-        self.assertIn('CalculatedValue', self.generated['$defs'])
-        self.assertIn('CalculatedValueInput', self.generated['$defs'])
-        self.assertNotIn('assessment_area', self.generated['properties'])
-        monitoring = self.generated['$defs']['MonitoringScope']['properties']
-        self.assertIn('calculated_values', monitoring)
-        for removed in ('results', 'calculation_worksheet', 'hwp_worksheet',
-                        'chain_of_custody_and_application_evidence'):
-            self.assertNotIn(removed, monitoring)
+    def test_current_schema_and_examples(self):
+        self.assertEqual(self.schema['version'], '0.3.0')
+        for name in ('Project-minimal.yaml', 'Project-with-monitoring.yaml'):
+            with self.subTest(example=name):
+                self.validator.validate(self.read_example(name))
 
-    def test_schema_metaschema_and_example(self):
-        for schema in (self.supplied, self.generated):
-            jsonschema.validators.validator_for(schema).check_schema(schema)
-        self.validator(self.generated).validate(self.example)
+    def test_contract_rejects_invalid_data_at_expected_paths(self):
+        original = self.read_example('Project-with-monitoring.yaml')
+        calc = ('monitoring', 'calculated_values', 0)
+        measurement = ('monitoring', 'measurements', 0)
+        cases = (
+            ('missing project identifier', (), 'id', None, 'required', (), True),
+            ('missing calculated output', calc, 'output', None, 'required', calc, True),
+            ('missing output unit', calc + ('output',), 'unit', None, 'required',
+             calc + ('output',), True),
+            ('nonnumeric output value', calc + ('output',), 'value', {}, 'type',
+             calc + ('output', 'value'), False),
+            ('invalid input kind', calc + ('inputs', 0), 'kind', 'unrecognized', 'enum',
+             calc + ('inputs', 0, 'kind'), False),
+            ('malformed measurement timestamp', measurement, 'timestamp', 'not-a-timestamp',
+             'format', measurement + ('timestamp',), False),
+            ('unknown project field', (), 'typo_field', 'typo', 'additionalProperties',
+             (), False),
+            ('unknown monitoring field', ('monitoring',), 'typo_field', 'typo',
+             'additionalProperties', ('monitoring',), False),
+        )
+        for name, parent, field, value, keyword, path, delete in cases:
+            with self.subTest(case=name):
+                example = copy.deepcopy(original)
+                target = example
+                for part in parent:
+                    target = target[part]
+                if delete:
+                    del target[field]
+                else:
+                    target[field] = value
+                errors = list(self.validator.iter_errors(example))
+                self.assertEqual(
+                    [(error.validator, tuple(error.absolute_path)) for error in errors],
+                    [(keyword, path)],
+                )
+                if keyword in ('required', 'additionalProperties'):
+                    self.assertIn(repr(field), errors[0].message)
 
-    def test_old_names_do_not_pass_new_validation(self):
-        example = copy.deepcopy(self.example)
-        monitoring = example['monitoring']
-        monitoring['results'] = monitoring.pop('calculated_values')
-        self.assertTrue(list(self.validator(self.generated).iter_errors(example)))
-        monitoring['calculated_values'] = monitoring.pop('results')
-        for calculated in monitoring['calculated_values']:
-            for item in calculated.get('inputs', []):
-                if item['kind'] == 'calculated_value':
-                    item['kind'] = 'result'
-        errors = list(self.validator(self.generated).iter_errors(example))
-        self.assertTrue(any(error.validator == 'enum' for error in errors))
 
-    def test_root_unknown_property_is_rejected(self):
-        example = copy.deepcopy(self.example)
-        example['unknown_property'] = 'typo'
-        self.assertTrue(list(self.validator(self.generated).iter_errors(example)))
+class WorkedExampleTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.example = yaml.safe_load(
+            (ROOT / 'examples/Project-with-monitoring.yaml').read_text())
 
-    def test_identifiers_are_required(self):
-        for name in ('Project', 'ReportingPeriod', 'MonitoringPlan', 'StaticValue', 'Measurement', 'CalculatedValue'):
-            definition = self.generated if name == 'Project' else self.generated['$defs'][name]
-            self.assertIn('id', definition['required'], name)
-
-    def test_example_references_and_acyclic_results(self):
+    def test_example_references_and_acyclic_calculated_values(self):
         p = self.example
         periods = {x['id'] for x in p['reporting_periods']}
         self.assertEqual(len(periods), len(p['reporting_periods']))
@@ -85,7 +95,7 @@ class RevisionTests(unittest.TestCase):
             for item in result.get('inputs', []):
                 self.assertIn(item['ref'], pools[item['kind']])
         def visit(key, ancestors):
-            self.assertNotIn(key, ancestors, 'Cyclic result inputs')
+            self.assertNotIn(key, ancestors, 'Cyclic calculated-value inputs')
             for item in pools['calculated_value'][key].get('inputs', []):
                 if item['kind'] == 'calculated_value':
                     visit(item['ref'], ancestors | {key})
